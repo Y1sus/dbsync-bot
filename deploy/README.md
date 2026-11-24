@@ -61,6 +61,22 @@ docker compose up -d --build
 docker compose ps && docker compose logs --tail 20 bot
 ```
 
+### Servidor de producción (SSH sin contraseña, BD con contraseña por contenedor)
+
+```bash
+# 1. Autoriza la llave dedicada en el servidor (una vez, desde tu equipo)
+ssh-copy-id -i secrets/ssh/dbsync_bot_ed25519.pub deploy@64.23.170.25
+# 2. servers/quesosprod.env: ENVIRONMENT=production y una DB_PASSWORD__<contenedor> por contenedor
+#    (el nombre del contenedor con lo no alfanumérico cambiado a "_"; ver servers/example.env)
+# 3. Lista los contenedores para confirmar los nombres y fija la llave de host
+services/runner/runner.sh containers --server quesosprod
+scripts/pin_known_hosts.sh --write quesosprod
+# 4. Copia el .env a servers-prod/ del VPS (chmod 600) y reinicia
+docker compose restart bot
+```
+
+El bot pregunta develop/producción solo si hay servidores de ambos entornos en `DBSYNC_SERVERS_DIR`.
+
 ## 3. nginx y TLS **(sudo)**
 
 Primero las zonas de límites y el formato de log sin token (contexto `http`), luego el vhost:

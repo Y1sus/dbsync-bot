@@ -12,6 +12,7 @@ import signal
 
 JOB_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z")
 SHA_RE = re.compile(r"^[0-9a-f]{64}\Z")
+ENV_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}\Z")
 LOCAL_CODES = ("E_TIMEOUT", "E_BAD_OUTPUT", "E_RUNNER_START", "E_CANCELLED")
 RUNNER_CODES = (
     "E_USAGE", "E_CONFIG", "E_INVALID_NAME", "E_SERVER_NOT_FOUND", "E_NOT_DISCOVERED",
@@ -76,6 +77,8 @@ def validate_result(result, command):
                 raise RunnerError("E_BAD_OUTPUT", "Lista de servidores inválida.")
             if not isinstance(it.get("host"), str) or not isinstance(it.get("access_mode"), str):
                 raise RunnerError("E_BAD_OUTPUT", "Lista de servidores inválida.")
+            if "environment" in it and (not isinstance(it["environment"], str) or not ENV_RE.match(it["environment"])):
+                raise RunnerError("E_BAD_OUTPUT", "Entorno de servidor inválido.")
     elif command == "containers":
         _need(result, "server", str)
         for it in _need(result, "containers", list):

@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # =============================================================================
 # tests/shims/docker — Docker falso controlado por FAKE_MODE (ok|truncated|fail)
-# Registra el valor de cada variable pasada con `-e VAR` en FAKE_ENVLOG.
+# Registra el valor de cada variable pasada con `-e VAR`, y contenedor/herramienta, en FAKE_ENVLOG.
+# FAKE_PS_EXTRA agrega líneas nombre|imagen a `docker ps`.
 # Autor: Jesús Montalvo <jmontalvo_m@outlook.com>
 # =============================================================================
 mode="${FAKE_MODE:-ok}"
 case "${1:-}" in
     ps)
         printf 'fakemysql|mysql:8.0\nfakepg|postgres:16-alpine\nredis1|redis:7\n'
+        [[ -z "${FAKE_PS_EXTRA:-}" ]] || printf '%b\n' "$FAKE_PS_EXTRA"
         exit 0 ;;
     exec)
         shift
@@ -18,6 +20,7 @@ case "${1:-}" in
         done
         container="$1"; shift
         tool="$1"; shift
+        printf 'CONTAINER=%s TOOL=%s ARGS=%s\n' "$container" "$tool" "$*" >> "${FAKE_ENVLOG:-/dev/null}"
         if [[ "$container" == "${FAKE_FAIL_CONTAINER:-}" && "$tool" =~ ^(mysql|psql)$ ]]; then
             echo "ERROR 1045 (28000): Access denied for user" >&2; exit 1
         fi

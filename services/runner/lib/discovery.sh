@@ -58,6 +58,7 @@ DISC_ERR=""
 try_list_databases() {
     local engine="$1" container="$2" errf out db user
     DISC_DBS=(); DISC_ERR=""
+    apply_container_creds "$container" || { DISC_ERR="$CRED_ERR"; return 1; }
     user="$(effective_db_user "$engine")"
     errf="$(mktemp)"
     if ! out="$(remote_exec "$engine" "$(script_list_dbs "$engine" "$container" "$user")" "$errf")"; then
@@ -76,7 +77,9 @@ try_list_databases() {
 
 # list_databases <engine> <container> — igual, pero aborta con E_SSH si falla
 list_databases() {
-    try_list_databases "$1" "$2" || fail E_SSH "No se pudieron listar las bases de $2" "$DISC_ERR"
+    try_list_databases "$1" "$2" && return 0
+    [[ -z "$CRED_ERR" ]] || fail E_CONFIG "$CRED_ERR"
+    fail E_SSH "No se pudieron listar las bases de $2" "$DISC_ERR"
 }
 
 # resolve_engine <container> [engine] — deja el motor en RESOLVED_ENGINE; falla

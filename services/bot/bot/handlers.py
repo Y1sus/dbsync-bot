@@ -148,7 +148,7 @@ def build_router(app: App) -> Router:
         except RunnerError as exc:
             return await runner_failure(message, exc, "la consulta")
         w = app.store.create(message.from_user.id, cfg.default_ttl, cfg.default_max_downloads)
-        flow.set_servers(w, [s["name"] for s in servers])
+        flow.set_servers(w, servers)
         await send(message, flow.render(w))
 
     @router.message(Command("codigo"))

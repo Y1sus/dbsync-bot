@@ -210,6 +210,86 @@ class WizardTests(unittest.TestCase):
         self.assertTrue(any(b.text.startswith("• ") and b.data.endswith("|m|3") for b in all_buttons(v)))
 
 
+MIXED = [
+    {"name": "devlion", "host": "h1", "access_mode": "docker", "environment": "develop"},
+    {"name": "quesosprod", "host": "h2", "access_mode": "docker", "environment": "production"},
+    {"name": "cezacprod", "host": "h3", "access_mode": "native+sudo", "environment": "production"},
+    {"name": "legacy", "host": "h4", "access_mode": "docker"},
+]
+
+
+class EnvironmentWizardTests(unittest.TestCase):
+    def setUp(self):
+        self.w = flow.WizardStore(clock=FakeClock()).create(42, 3600, 1)
+
+    def test_single_environment_skips_the_step(self):
+        flow.set_servers(self.w, ["alpha", "beta"])
+        self.assertEqual((self.w.step, self.w.env, self.w.servers), ("server", "develop", ["alpha", "beta"]))
+        self.assertNotIn("Entorno", flow.render(self.w).text)
+        flow.set_servers(self.w, [{"name": "a", "host": "h", "access_mode": "docker"}])
+        self.assertEqual(self.w.step, "server")
+
+    def test_only_production_is_labelled(self):
+        flow.set_servers(self.w, [MIXED[1]])
+        self.assertEqual(self.w.step, "server")
+        self.assertIn("Producción", flow.render(self.w).text)
+
+    def test_mixed_environments_ask_first_and_filter(self):
+        w = self.w
+        flow.set_servers(w, MIXED)
+        self.assertEqual((w.step, w.envs), ("env", ["develop", "production"]))
+        v = flow.render(w)
+        self.assertEqual([b.data for b in all_buttons(v)][:2], [f"w|{w.id}|e|0", f"w|{w.id}|e|1"])
+        self.assertIn("Producción", all_buttons(v)[1].text)
+        self.assertEqual(flow.advance(w, "e", 1).kind, "view")
+        self.assertEqual((w.step, w.env, w.servers), ("server", "production", ["quesosprod", "cezacprod"]))
+        self.assertIn("Producción", flow.render(w).text)
+
+    def test_missing_environment_is_develop(self):
+        w = self.w
+        flow.set_servers(w, MIXED)
+        flow.advance(w, "e", 0)
+        self.assertEqual(w.servers, ["devlion", "legacy"])
+
+    def test_full_path_back_and_confirm_label(self):
+        w = self.w
+        flow.set_servers(w, MIXED)
+        flow.advance(w, "e", 1)
+        self.assertEqual(flow.advance(w, "s", 0).kind, "fetch_containers")
+        self.assertEqual(w.server, "quesosprod")
+        flow.set_containers(w, CONTAINERS)
+        flow.advance(w, "c", 0)
+        flow.set_dbs(w, "mysql", ["appdb"])
+        flow.advance(w, "d", 0)
+        self.assertIn("Entorno: <b>⚠️ Producción</b>", flow.render(w).text)
+        for expected in ("db", "container", "server", "env"):
+            self.assertEqual(flow.advance(w, "b", None).kind, "view")
+            self.assertEqual(w.step, expected)
+        self.assertEqual(flow.advance(w, "b", None).kind, "cancel")
+
+    def test_server_step_back_button_only_when_there_is_an_env_step(self):
+        flow.set_servers(self.w, ["a"])
+        self.assertNotIn("|b|", " ".join(b.data for b in all_buttons(flow.render(self.w))))
+        flow.set_servers(self.w, MIXED)
+        flow.advance(self.w, "e", 0)
+        self.assertIn(f"w|{self.w.id}|b|", [b.data for b in all_buttons(flow.render(self.w))])
+
+    def test_tampered_env_actions(self):
+        w = self.w
+        flow.set_servers(w, MIXED)
+        for arg in (None, 2, 99):
+            self.assertEqual(flow.advance(w, "e", arg).kind, "invalid", arg)
+        self.assertEqual(flow.advance(w, "s", 0).kind, "invalid")
+        flow.advance(w, "e", 0)
+        self.assertEqual(flow.advance(w, "e", 0).kind, "invalid")
+        self.assertEqual(flow.parse_callback(f"w|{w.id}|e|1"), ("w", w.id, "e", 1))
+
+    def test_servers_list_shows_environment_and_escapes(self):
+        text = flow.fmt_servers(MIXED + [{"name": "x", "host": "h", "access_mode": "docker", "environment": "qa<b>"}]).text
+        self.assertIn("quesosprod</b> (h2, docker, ⚠️ Producción)", text)
+        self.assertIn("legacy</b> (h4, docker, Develop)", text)
+
+
 class MessageTests(unittest.TestCase):
     def setUp(self):
         self.req = DumpRequest(42, "a<b", "c", HOSTILE, 3600, 2)

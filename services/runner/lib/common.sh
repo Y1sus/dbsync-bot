@@ -9,12 +9,16 @@ RUNNER_COMMAND="${RUNNER_COMMAND:-unknown}"
 
 log() { printf '%s [runner] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
-# redact <texto> — quita el password del texto antes de devolverlo en JSON
+# redact <texto> — quita todos los passwords (DB_PASSWORD*) del texto antes de devolverlo en JSON
 redact() {
-    local text="$1"
-    if [[ -n "${DB_PASSWORD:-}" && ${#DB_PASSWORD} -ge 4 ]]; then
-        text="${text//"$DB_PASSWORD"/***}"
-    fi
+    local text="$1" var val vars
+    mapfile -t vars < <(compgen -v | grep '^DB_PASSWORD' || true)
+    for var in "${vars[@]}"; do
+        val="${!var:-}"
+        if [[ ${#val} -ge 4 ]]; then
+            text="${text//"$val"/***}"
+        fi
+    done
     printf '%s' "$text"
 }
 

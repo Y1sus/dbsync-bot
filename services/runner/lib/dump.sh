@@ -29,6 +29,7 @@ disk_free_mb() {
 stream_dump() {
     local engine="$1" container="$2" db="$3" out="$4"
     local user port script part errf tailf
+    apply_container_creds "$container" || fail E_CONFIG "$CRED_ERR"
     user="$(effective_db_user "$engine")"
     port="$(effective_db_port "$engine")"
     script="$(script_dump "$engine" "$container" "$user" "$port" "$db")"

@@ -57,7 +57,7 @@ parse_opts() {
 require_opt() { [[ -n "$2" ]] || fail E_USAGE "Falta $1" "" 2; }
 
 cmd_servers() {
-    local f name host mode items=()
+    local f name host mode envname items=()
     shopt -s nullglob
     for f in "$SERVERS_DIR"/*.env; do
         name="$(basename "${f%.env}")"
@@ -67,7 +67,11 @@ cmd_servers() {
         host="$( ( unset SERVER_HOST; source "$f" >/dev/null 2>&1; printf '%s' "${SERVER_HOST:-}" ) )"
         # shellcheck source=/dev/null
         mode="$( ( unset DB_ACCESS_MODE; source "$f" >/dev/null 2>&1; printf '%s' "${DB_ACCESS_MODE:-docker}" ) )"
-        items+=("$(jq -cn --arg n "$name" --arg h "$host" --arg m "$mode" '{name:$n, host:$h, access_mode:$m}')")
+        # shellcheck source=/dev/null
+        envname="$( ( unset ENVIRONMENT; source "$f" >/dev/null 2>&1; printf '%s' "${ENVIRONMENT:-develop}" ) )"
+        valid_environment "$envname" || envname="develop"
+        items+=("$(jq -cn --arg n "$name" --arg h "$host" --arg m "$mode" --arg e "$envname" \
+            '{name:$n, host:$h, access_mode:$m, environment:$e}')")
     done
     printf '%s\n' "${items[@]:-}" | jq -cs --argjson v "$RUNNER_SCHEMA_VERSION" \
         '{schema_version:$v, ok:true, command:"servers", servers:(map(select(. != null)))}' 2>/dev/null \

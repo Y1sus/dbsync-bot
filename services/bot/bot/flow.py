@@ -14,6 +14,9 @@ from .durations import DurationError, format_duration, parse_duration
 from .gitlab_client import sanitize_search
 from .packages import PackageOutcome, PackageRequest
 
+DEFAULT_ENV = "develop"
+PROD_ENV = "production"
+ENV_LABELS = {DEFAULT_ENV: "Develop", PROD_ENV: "⚠️ Producción"}
 WIZARD_TTL = 600
 WIZARD_MAX = 50
 PAGE_SIZE = 8
@@ -27,11 +30,12 @@ REVOKED_NOTE = "Enlace revocado; el dump se eliminará."
 
 NAME_RE = {
     "server": re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z"),
+    "environment": re.compile(r"^[a-z][a-z0-9-]{0,31}\Z"),
     "container": re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z"),
     "db": re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}\Z"),
 }
 LINK_ID_RE = re.compile(r"^[0-9a-f]{12}\Z")
-_CB_WIZARD = re.compile(r"^w\|([0-9a-f]{8})\|(s|c|d|t|m|pg|b|go|x)\|([0-9]{0,9})\Z")
+_CB_WIZARD = re.compile(r"^w\|([0-9a-f]{8})\|(e|s|c|d|t|m|pg|b|go|x)\|([0-9]{0,9})\Z")
 _CB_CODE = re.compile(r"^k\|([0-9a-f]{8})\|(p|r|pg|tg|br|q|f|wh|t|m|go|b|x)\|([0-9]{0,9})\Z")
 _CB_REVOKE = re.compile(r"^r\|([0-9a-f]{12})\Z")
 
@@ -215,9 +219,13 @@ class Wizard:
     ttl: int
     max_downloads: int
     step: str = "server"
+    envs: list = field(default_factory=list)
+    all_servers: list = field(default_factory=list)
+    server_envs: dict = field(default_factory=dict)
     servers: list = field(default_factory=list)
     containers: list = field(default_factory=list)
     dbs: list = field(default_factory=list)
+    env: str = ""
     server: str = ""
     container: str = ""
     engine: str = ""
@@ -290,10 +298,30 @@ _BACK = {"container": "server", "db": "container", "confirm": "db"}
 _FETCH_OPTIONS = {"s": "servers", "c": "containers", "d": "dbs"}
 
 
-def set_servers(w, names):
-    w.servers = list(names)
-    w.step = "server"
+def env_label(env):
+    return ENV_LABELS.get(env) or esc(env.capitalize())
+
+
+def _env_order(envs):
+    return sorted(envs, key=lambda e: (e == PROD_ENV, e != DEFAULT_ENV, e))
+
+
+def set_servers(w, items):
+    """items: nombres (str) o dicts del runner con 'name' y 'environment' (ausente = develop)."""
+    pairs = [(i, DEFAULT_ENV) if isinstance(i, str) else (i["name"], i.get("environment") or DEFAULT_ENV) for i in items]
+    w.all_servers = [n for n, _ in pairs]
+    w.server_envs = dict(pairs)
+    w.envs = _env_order({e for _, e in pairs})
     w.page = 0
+    if len(w.envs) > 1:
+        w.env, w.servers, w.step = "", [], "env"
+    else:
+        w.env = w.envs[0] if w.envs else ""
+        w.servers, w.step = list(w.all_servers), "server"
+
+
+def _servers_of(w, env):
+    return [n for n in w.all_servers if w.server_envs.get(n) == env]
 
 
 def set_containers(w, items):
@@ -320,6 +348,14 @@ def advance(w, action, arg) -> Step:
         return Step("cancel")
     if w.busy:
         return Step("invalid", "Espera, estoy consultando.")
+    if action == "e":
+        if w.step != "env" or arg is None or arg >= len(w.envs):
+            return Step("invalid", "Opción no válida.")
+        w.env = w.envs[arg]
+        w.servers = _servers_of(w, w.env)
+        w.step = "server"
+        w.page = 0
+        return Step("view")
     if action in _FETCH_OPTIONS:
         options = getattr(w, _FETCH_OPTIONS[action])
         expected = {"s": "server", "c": "container", "d": "db"}[action]
@@ -339,7 +375,7 @@ def advance(w, action, arg) -> Step:
         w.page = 0
         return Step("view")
     if action == "pg":
-        total = {"server": len(w.servers), "container": len(w.containers), "db": len(w.dbs)}.get(w.step)
+        total = {"env": len(w.envs), "server": len(w.servers), "container": len(w.containers), "db": len(w.dbs)}.get(w.step)
         if total is None or arg is None or arg * PAGE_SIZE >= max(total, 1):
             return Step("invalid", "Página no válida.")
         w.page = arg
@@ -355,7 +391,7 @@ def advance(w, action, arg) -> Step:
         w.max_downloads = arg
         return Step("view")
     if action == "b":
-        prev = _BACK.get(w.step)
+        prev = "env" if w.step == "server" and len(w.envs) > 1 else _BACK.get(w.step)
         if prev is None:
             return Step("cancel")
         w.step = prev
@@ -387,14 +423,24 @@ def _footer(w, back=True):
     return [row]
 
 
+def _env_line(w):
+    show = w.env and (len(w.envs) > 1 or w.env != DEFAULT_ENV)
+    return f"Entorno: <b>{env_label(w.env)}</b>\n" if show else ""
+
+
 def render(w) -> View:
+    if w.step == "env":
+        labels = [env_label(e) for e in w.envs]
+        return View("Elige el entorno:", _paged(w.envs, labels, "e", w.page, w.id) + _footer(w, back=False))
     if w.step == "server":
+        multi = len(w.envs) > 1
         if not w.servers:
-            return View("No hay servidores configurados.", _footer(w, back=False))
+            return View(_env_line(w) + "No hay servidores configurados.", _footer(w, back=multi))
         labels = list(w.servers)
-        return View("Elige el servidor:", _paged(w.servers, labels, "s", w.page, w.id) + _footer(w, back=False))
+        return View(_env_line(w) + "Elige el servidor:",
+                    _paged(w.servers, labels, "s", w.page, w.id) + _footer(w, back=multi))
     if w.step == "container":
-        head = f"Servidor: <b>{esc(w.server)}</b>\n"
+        head = _env_line(w) + f"Servidor: <b>{esc(w.server)}</b>\n"
         if not w.containers:
             return View(head + "No hay contenedores de base de datos.", _footer(w))
         labels = [
@@ -403,12 +449,13 @@ def render(w) -> View:
         ]
         return View(head + "Elige el contenedor:", _paged(w.containers, labels, "c", w.page, w.id) + _footer(w))
     if w.step == "db":
-        head = f"Servidor: <b>{esc(w.server)}</b>\nContenedor: <b>{esc(w.container)}</b> ({esc(w.engine)})\n"
+        head = _env_line(w) + f"Servidor: <b>{esc(w.server)}</b>\nContenedor: <b>{esc(w.container)}</b> ({esc(w.engine)})\n"
         if not w.dbs:
             return View(head + "No hay bases de datos.", _footer(w))
         return View(head + "Elige la base de datos:", _paged(w.dbs, list(w.dbs), "d", w.page, w.id) + _footer(w))
     text = (
         "Confirma el dump:\n"
+        + _env_line(w) +
         f"Servidor: <b>{esc(w.server)}</b>\n"
         f"Contenedor: <b>{esc(w.container)}</b> ({esc(w.engine)})\n"
         f"Base: <b>{esc(w.db)}</b>\n"
@@ -446,7 +493,8 @@ def fmt_help() -> View:
 def fmt_servers(servers) -> View:
     if not servers:
         return View("No hay servidores configurados.")
-    lines = [f"<b>{esc(s['name'])}</b> ({esc(s['host'])}, {esc(s['access_mode'])})" for s in servers]
+    lines = [f"<b>{esc(s['name'])}</b> ({esc(s['host'])}, {esc(s['access_mode'])}, "
+             f"{env_label(s.get('environment') or DEFAULT_ENV)})" for s in servers]
     return View("Servidores:\n" + "\n".join(lines))
 
 

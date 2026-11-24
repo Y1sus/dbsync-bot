@@ -27,6 +27,14 @@ accept valid_engine mysql postgresql
 reject valid_engine mariadb pg ''
 accept valid_mode docker native native+sudo
 reject valid_mode sudo ''
+accept valid_environment develop production staging qa-2
+reject valid_environment "${BAD[@]}" Production PROD 1abc a_b "$(printf 'a%.0s' {1..40})"
+
+# container_suffix: todo lo no alfanumérico pasa a "_"
+source "$RUNNER_DIR/lib/validate.sh"
+assert_eq "suffix: guion" mysql_general "$(container_suffix mysql-general)"
+assert_eq "suffix: punto y guion" my_app_db_1 "$(container_suffix my.app-db_1)"
+assert_eq "suffix: alfanumérico intacto" mysql8 "$(container_suffix mysql8)"
 
 # Los passwords pueden llevar cualquier carácter salvo saltos de línea
 accept valid_password "p'a\"s\$(id)\`x y" 'ñandú*'

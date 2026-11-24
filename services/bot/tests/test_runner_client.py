@@ -223,6 +223,16 @@ class ValidateTests(unittest.TestCase):
             validate_result(err, "dump")
         self.assertEqual(cm.exception.code, "E_INTERNAL")
 
+    def test_server_environment_field(self):
+        base = {"schema_version": 1, "ok": True, "command": "servers"}
+        ok = {**base, "servers": [{"name": "a", "host": "h", "access_mode": "docker", "environment": "production"}]}
+        self.assertIs(validate_result(ok, "servers"), ok)
+        legacy = {**base, "servers": [{"name": "a", "host": "h", "access_mode": "docker"}]}
+        self.assertIs(validate_result(legacy, "servers"), legacy)
+        for bad in ("Production", "prod;id", 5, "", "a\n"):
+            with self.assertRaises(RunnerError, msg=repr(bad)):
+                validate_result({**base, "servers": [{"name": "a", "host": "h", "access_mode": "docker", "environment": bad}]}, "servers")
+
     def test_listing_shapes(self):
         with self.assertRaises(RunnerError):
             validate_result({"schema_version": 1, "ok": True, "command": "servers", "servers": [{"name": "a"}]}, "servers")

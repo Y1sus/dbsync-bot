@@ -16,7 +16,7 @@ y responde con la URL. Solo atiende a los ids de `BOT_ALLOWED_USER_IDS`.
 | `/servers` | servidores configurados |
 | `/dump` | asistente con botones: entorno (develop/producción, solo si hay servidores de ambos), servidor, contenedor, base, confirmación (TTL 1/4/24 h, descargas 1/3/5) |
 | `/dump <servidor> <contenedor> <db> [ttl=2h] [max=3]` | forma directa (`ttl` de 60s a 7d, `max` de 1 a 20) |
-| `/codigo` | asistente: proyecto del catálogo, rama o tag (paginado, 🏷 Tags, 🔎 Buscar), formato (zip o tar.gz), qué entregar (Código, Base de datos o Ambos), vigencia y descargas por archivo, confirmación |
+| `/codigo` | asistente: proyecto del catálogo, rama o tag (paginado, 🏷 Tags, 🔎 Buscar), formato (zip o tar.gz), qué entregar (Código, Base de datos o Ambos), entorno de la BD (develop o producción, solo si el proyecto tiene más de uno en `dbs`), vigencia y descargas por archivo, confirmación |
 | `/links` | enlaces activos, con botón para revocar; revocar o vencer elimina el dump |
 | `/revoke <id>` | revoca el enlace y el gateway borra el dump (`DELETE /v1/links/{id}` sin `keep_file`) |
 | `/status` | job en curso o libre |

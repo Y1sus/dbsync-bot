@@ -225,6 +225,24 @@ async def code_scenarios(h):
     check("la búsqueda no se envía como mensaje del bot ni queda en el aviso", "zzmarker" not in p["text"])
     both_link_id = next(l["id"] for l in gw.gw.links.values() if len(l["files"]) == 2)
 
+    print("/codigo: entorno de la BD (develop o producción)")
+    m = await code_walk(h, "multi-app · BD", "main ★", "📦🗄 Ambos")
+    check("proyecto con dos entornos pregunta cuál BD", m and "¿De qué entorno es la BD?" in m["text"] and find_button(m, lambda b: b["text"] == "Develop") and find_button(m, lambda b: "Producción" in b["text"]), m and m["text"])
+    m = await h.click(m, find_button(m, lambda b: "Producción" in b["text"]))
+    check("producción: destino exacto y etiqueta", m and "Entorno de la BD: <b>⚠️ Producción</b>" in m["text"] and "<code>gamma/mysql8/multi_production</code>" in m["text"], m and m["text"])
+    n_posts = len([r for r in gw.requests if r["method"] == "POST"])
+    start, key = await code_run(h, m, "✅ Listo")
+    post = [r for r in gw.requests if r["method"] == "POST"][n_posts:]
+    files = post[0]["body"]["files"] if post else []
+    check("producción: el dump se pide al servidor de producción", [f["relpath"].split("/")[0] for f in files] == ["_gitlab", "gamma"], str(files))
+    m = await code_walk(h, "multi-app · BD", "main ★", "🗄 Base de datos")
+    m = await h.click(m, find_button(m, lambda b: b["text"] == "Develop"))
+    check("develop: destino de develop sin etiqueta de producción", m and "<code>alpha/mysql8/multi_develop</code>" in m["text"] and "Producción" not in m["text"], m and m["text"])
+    m = await h.click(m, find_button(m, lambda b: b["text"] == "Atrás"))
+    check("Atrás regresa a la pregunta de entorno", m and "¿De qué entorno es la BD?" in m["text"], m and m["text"])
+    m = await code_walk(h, "multi-app · BD", "main ★", "📦 Código")
+    check("solo código no pregunta entorno", m and "Confirma la entrega" in m["text"] and "Entorno de la BD" not in m["text"], m and m["text"])
+
     print("/codigo: tags y entrega parcial en las dos direcciones")
     h.set_fetch_mode("err")
     m = await code_walk(h, "alpha-app · BD", "v1.1.0", "📦🗄 Ambos", tags=True)

@@ -36,7 +36,7 @@ NAME_RE = {
 }
 LINK_ID_RE = re.compile(r"^[0-9a-f]{12}\Z")
 _CB_WIZARD = re.compile(r"^w\|([0-9a-f]{8})\|(e|s|c|d|t|m|pg|b|go|x)\|([0-9]{0,9})\Z")
-_CB_CODE = re.compile(r"^k\|([0-9a-f]{8})\|(p|r|pg|tg|br|q|f|wh|t|m|go|b|x)\|([0-9]{0,9})\Z")
+_CB_CODE = re.compile(r"^k\|([0-9a-f]{8})\|(p|r|pg|tg|br|q|f|wh|de|t|m|go|b|x)\|([0-9]{0,9})\Z")
 _CB_REVOKE = re.compile(r"^r\|([0-9a-f]{12})\Z")
 
 ERROR_MESSAGES = {
@@ -746,6 +746,7 @@ class CodeWizard:
     sha: str = ""
     fmt: str = "zip"
     what: str = "code"
+    db_env: str = ""
     page: int = 0
     busy: bool = False
     deadline: float = 0.0
@@ -821,7 +822,24 @@ def apply_search(w, text) -> Step:
     return Step("fetch_search")
 
 
-_CODE_BACK = {"ref": "project", "format": "ref", "what": "format", "confirm": "what", "search": "ref"}
+_CODE_BACK = {"ref": "project", "format": "ref", "what": "format", "dbenv": "what", "confirm": "what", "search": "ref"}
+
+
+def project_envs(project):
+    """Entornos de BD del proyecto, develop primero y producción al final."""
+    if not project or not project.get("has_db"):
+        return []
+    return _env_order(project.get("dbs") or {DEFAULT_ENV: project["db"]})
+
+
+def db_target(w):
+    """Destino de BD elegido (dict server/container/db) a partir del catálogo; nunca de texto del usuario."""
+    dbs = w.project.get("dbs")
+    return dbs[w.db_env] if dbs and w.db_env in dbs else w.project["db"]
+
+
+def _db_env_asked(w):
+    return w.what in ("db", "both") and len(project_envs(w.project)) > 1
 
 
 def advance_code(w, action, arg) -> Step:
@@ -873,6 +891,16 @@ def advance_code(w, action, arg) -> Step:
         if w.step != "what" or arg not in (0, 1, 2) or (arg and not has_db):
             return Step("invalid", "Opción no válida.")
         w.what = ("code", "db", "both")[arg]
+        envs = project_envs(w.project)
+        w.db_env = envs[0] if envs else ""
+        w.step = "dbenv" if _db_env_asked(w) else "confirm"
+        w.page = 0
+        return Step("view")
+    if action == "de":
+        envs = project_envs(w.project)
+        if w.step != "dbenv" or arg is None or arg >= len(envs):
+            return Step("invalid", "Opción no válida.")
+        w.db_env = envs[arg]
         w.step = "confirm"
         return Step("view")
     if action == "t":
@@ -886,7 +914,7 @@ def advance_code(w, action, arg) -> Step:
         w.max_downloads = arg
         return Step("view")
     if action == "b":
-        prev = _CODE_BACK.get(w.step)
+        prev = "dbenv" if w.step == "confirm" and _db_env_asked(w) else _CODE_BACK.get(w.step)
         if prev is None:
             return Step("cancel")
         if w.step == "ref":
@@ -901,7 +929,7 @@ def advance_code(w, action, arg) -> Step:
 def build_package_request(w) -> PackageRequest:
     db = None
     if w.what in ("db", "both"):
-        d = w.project["db"]
+        d = db_target(w)
         db = (d["server"], d["container"], d["db"])
     return PackageRequest(w.user_id, w.project["name"], w.ref, w.sha, w.fmt, w.what, w.ttl, w.max_downloads, db)
 
@@ -960,6 +988,10 @@ def render_code(w) -> View:
         if w.project.get("has_db"):
             rows += [[_btn("🗄 Base de datos", f"k|{w.id}|wh|1")], [_btn("📦🗄 Ambos", f"k|{w.id}|wh|2")]]
         return View(head + "¿Qué entregar?", rows + _kfooter(w))
+    if w.step == "dbenv":
+        envs = project_envs(w.project)
+        rows = [[_btn(env_label(e), f"k|{w.id}|de|{i}")] for i, e in enumerate(envs)]
+        return View(head + "¿De qué entorno es la BD?", rows + _kfooter(w))
     text = (
         "Confirma la entrega:\n"
         f"Proyecto: <b>{esc(w.project['name'])}@{esc(w.ref)}</b> (<code>{esc(sha8(w.sha))}</code>)\n"
@@ -968,7 +1000,9 @@ def render_code(w) -> View:
     if w.what in ("code", "both"):
         text += f"Formato: <b>{esc(w.fmt)}</b>\n"
     if w.what in ("db", "both"):
-        d = w.project["db"]
+        d = db_target(w)
+        if len(project_envs(w.project)) > 1:
+            text += f"Entorno de la BD: <b>{env_label(w.db_env)}</b>\n"
         text += f"Base de datos (destino exacto): <code>{esc(d['server'])}/{esc(d['container'])}/{esc(d['db'])}</code>\n"
     text += (
         f"Vigencia del enlace: <b>{format_duration(w.ttl)}</b>\n"

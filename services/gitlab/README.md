@@ -32,7 +32,7 @@ completo. `relpath` es `_gitlab/<archivo>`.
 | `GITLAB_BASE_URL` | `https://gitlab.com` | debe ser `https://` |
 | `GITLAB_ALLOW_HTTP` | `0` | `1` permite `http://` (solo pruebas) |
 | `GITLAB_TOKEN_FILE` | (obligatorio salvo `catalog`) | archivo con el token (se hace strip) |
-| `GITLAB_PROJECTS_FILE` | `<repo>/deploy/projects.json` | catálogo `{"projects":[{name,path,db?}]}` |
+| `GITLAB_PROJECTS_FILE` | `<repo>/deploy/projects.json` | catálogo `{"projects":[{name,path,db? | dbs?}]}` |
 | `DBSYNC_DUMPS_DIR` | `<repo>/dumps` | raíz de salida |
 | `GITLAB_MAX_ARCHIVE_MB` | `500` | tope de tamaño, también sin `Content-Length` |
 | `GITLAB_TIMEOUT_SECONDS` | `300` | plazo de reloj de pared de TODA la ejecución (alarma SIGALRM) |
@@ -95,3 +95,11 @@ cd services/gitlab && python -m unittest discover -s tests -t .
 GITLAB_TOKEN_FILE=... GITLAB_PROJECTS_FILE=... \
 GITLAB_EVAL_SMALL_PROJECT=<name> GITLAB_EVAL_BIG_PROJECT=<name> python evals/eval_real.py
 ```
+
+## Catálogo: una BD o una por entorno
+
+Cada proyecto declara `db` (un destino, entorno `develop`) o `dbs`, un objeto
+`{entorno: {server, container, db}}` con nombres en minúsculas (`develop`, `production`).
+No se pueden definir los dos. La salida de `catalog` conserva `db` (develop, o el único
+entorno) y agrega `dbs` solo si hay más de uno; así el bot pregunta el entorno únicamente
+cuando existe elección. El destino siempre sale del catálogo, nunca de texto del usuario.

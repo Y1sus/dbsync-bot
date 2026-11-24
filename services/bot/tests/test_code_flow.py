@@ -11,10 +11,13 @@ from bot.packages import PackageRequest
 
 HOSTILE = "<script>alert(1)</script>&\"'"
 DB = {"server": "alpha", "container": "mysql8", "db": "appdb"}
+DEV_DB = {"server": "devimed", "container": "mysql8", "db": "multi_develop"}
+PROD_DB = {"server": "quesosprod", "container": "mysql8", "db": "multi_production"}
 PROJECTS = [
     {"name": "alpha-app", "path": "g/alpha-app", "has_db": True, "db": DB},
     {"name": HOSTILE, "path": "g/x", "has_db": True, "db": {"server": HOSTILE, "container": "c<1>", "db": "d&2"}},
     {"name": "solo", "path": "g/solo", "has_db": False},
+    {"name": "multi", "path": "g/multi", "has_db": True, "db": DEV_DB, "dbs": {"develop": DEV_DB, "production": PROD_DB}},
 ]
 
 
@@ -283,3 +286,75 @@ class CodeFlowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DbEnvironmentTests(unittest.TestCase):
+    def setUp(self):
+        self.w = flow.CodeStore(clock=Clock()).create(42, 3600, 1)
+        flow.set_catalog(self.w, PROJECTS)
+
+    def to_what(self, name):
+        w = self.w
+        w.project = next(p for p in PROJECTS if p["name"] == name)
+        w.ref, w.sha, w.step = "main", "a" * 40, "what"
+
+    def test_single_environment_skips_the_step(self):
+        self.to_what("alpha-app")
+        for arg, what in ((1, "db"), (2, "both")):
+            self.to_what("alpha-app")
+            self.assertEqual(flow.advance_code(self.w, "wh", arg).kind, "view")
+            self.assertEqual((self.w.step, self.w.what, self.w.db_env), ("confirm", what, "develop"))
+            self.assertNotIn("Entorno de la BD", flow.render_code(self.w).text)
+            self.assertEqual(flow.build_package_request(self.w).db, ("alpha", "mysql8", "appdb"))
+
+    def test_code_only_never_asks(self):
+        self.to_what("multi")
+        flow.advance_code(self.w, "wh", 0)
+        self.assertEqual(self.w.step, "confirm")
+        self.assertNotIn("Entorno de la BD", flow.render_code(self.w).text)
+
+    def test_multi_environment_asks_and_resolves_from_catalog(self):
+        for arg in (1, 2):
+            self.to_what("multi")
+            flow.advance_code(self.w, "wh", arg)
+            self.assertEqual(self.w.step, "dbenv")
+            v = flow.render_code(self.w)
+            self.assertEqual([b.text for b in buttons(v)][:2], ["Develop", "⚠️ Producción"])
+            press(self.w, by_text(v, "⚠️ Producción"))
+            self.assertEqual((self.w.step, self.w.db_env), ("confirm", "production"))
+            text = flow.render_code(self.w).text
+            self.assertIn("Entorno de la BD: <b>⚠️ Producción</b>", text)
+            self.assertIn("<code>quesosprod/mysql8/multi_production</code>", text)
+            self.assertEqual(flow.build_package_request(self.w).db, ("quesosprod", "mysql8", "multi_production"))
+
+    def test_develop_choice_targets_develop(self):
+        self.to_what("multi")
+        flow.advance_code(self.w, "wh", 2)
+        press(self.w, by_text(flow.render_code(self.w), "Develop"))
+        self.assertEqual(flow.build_package_request(self.w).db, ("devimed", "mysql8", "multi_develop"))
+
+    def test_back_navigation(self):
+        self.to_what("multi")
+        flow.advance_code(self.w, "wh", 1)
+        flow.advance_code(self.w, "de", 1)
+        for expected in ("dbenv", "what"):
+            self.assertEqual(flow.advance_code(self.w, "b", None).kind, "view")
+            self.assertEqual(self.w.step, expected)
+        flow.advance_code(self.w, "wh", 0)
+        self.assertEqual(flow.advance_code(self.w, "b", None).kind, "view")
+        self.assertEqual(self.w.step, "what")
+
+    def test_tampered_actions(self):
+        self.to_what("multi")
+        self.assertEqual(flow.advance_code(self.w, "de", 0).kind, "invalid")
+        flow.advance_code(self.w, "wh", 1)
+        for arg in (None, 2, 99):
+            self.assertEqual(flow.advance_code(self.w, "de", arg).kind, "invalid", arg)
+        self.assertEqual(flow.advance_code(self.w, "go", None).kind, "invalid")
+        self.assertEqual(flow.parse_callback(f"k|{self.w.id}|de|1"), ("k", self.w.id, "de", 1))
+
+    def test_unknown_environment_cannot_be_forced(self):
+        self.to_what("multi")
+        flow.advance_code(self.w, "wh", 1)
+        self.w.db_env = "staging"
+        self.assertEqual(flow.db_target(self.w), DEV_DB)

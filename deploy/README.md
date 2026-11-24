@@ -39,23 +39,23 @@ scripts/pin_known_hosts.sh --write devlion    # las agrega a secrets/known_hosts
 ## 2. VPS
 
 ```bash
-ssh -A yisus@147.182.254.199
-git clone git@github.com:Y1sus/dbsync-bot.git ~/dbsync-bot && cd ~/dbsync-bot
+ssh -A yisus@57.129.193.26
+mkdir -p ~/workspace && git clone git@github.com:Y1sus/dbsync-bot.git ~/workspace/dbsync-bot && cd ~/workspace/dbsync-bot
 ```
 
 Desde tu equipo, copia los secretos (nunca por git) y solo los servidores que quieras exponer:
 
 ```bash
-scp secrets/telegram_token yisus@147.182.254.199:~/dbsync-bot/secrets/
-scp secrets/ssh/dbsync_bot_ed25519 yisus@147.182.254.199:~/dbsync-bot/secrets/ssh/
+scp secrets/telegram_token yisus@57.129.193.26:~/workspace/dbsync-bot/secrets/
+scp secrets/ssh/dbsync_bot_ed25519 yisus@57.129.193.26:~/workspace/dbsync-bot/secrets/ssh/
 ```
 
 En el VPS:
 
 ```bash
 scripts/init_deploy.sh                      # crea data/, gateway_token y .env; revisa .env
-mkdir -p servers-prod && chmod 700 servers-prod     # y copia ahí los .env elegidos (chmod 600)
-echo "DBSYNC_SERVERS_DIR=./servers-prod" >> .env
+mkdir -p servers-live && chmod 700 servers-live     # y copia ahí los .env elegidos (chmod 600)
+echo "DBSYNC_SERVERS_DIR=./servers-live" >> .env
 scripts/pin_known_hosts.sh --write <servidor>   # tras verificar las huellas
 docker compose up -d --build
 docker compose ps && docker compose logs --tail 20 bot
@@ -71,7 +71,7 @@ ssh-copy-id -i secrets/ssh/dbsync_bot_ed25519.pub deploy@64.23.170.25
 # 3. Lista los contenedores para confirmar los nombres y fija la llave de host
 services/runner/runner.sh containers --server quesosprod
 scripts/pin_known_hosts.sh --write quesosprod
-# 4. Copia el .env a servers-prod/ del VPS (chmod 600) y reinicia
+# 4. Copia el .env a servers-live/ del VPS (chmod 600) y reinicia
 docker compose restart bot
 ```
 
@@ -86,7 +86,7 @@ sudo cp deploy/nginx/dumps-limits.conf /etc/nginx/conf.d/dumps-limits.conf
 ```
 
 
-DNS: registro A de `dumps.synkra.app` hacia `147.182.254.199` antes de certbot.
+DNS: registro A de `dumps.synkra.app` hacia `57.129.193.26` antes de certbot.
 
 ```bash
 sudo cp deploy/nginx/dumps.synkra.app /etc/nginx/sites-available/dumps.synkra.app
@@ -116,9 +116,9 @@ cualquier otro alcance (consulta `GET /personal_access_tokens/self` antes de cad
 peticiones `GET`. Ninguno de los dos archivos se sube con `deploy.sh`:
 
 ```bash
-scp secrets/gitlab_token yisus@147.182.254.199:~/dbsync-bot/secrets/gitlab_token
-scp projects.json        yisus@147.182.254.199:~/dbsync-bot/projects.json
-ssh yisus@147.182.254.199 'chmod 600 ~/dbsync-bot/secrets/gitlab_token'
+scp secrets/gitlab_token yisus@57.129.193.26:~/workspace/dbsync-bot/secrets/gitlab_token
+scp projects.json        yisus@57.129.193.26:~/workspace/dbsync-bot/projects.json
+ssh yisus@57.129.193.26 'chmod 600 ~/workspace/dbsync-bot/secrets/gitlab_token'
 ```
 
 El token vence (máximo 365 días): renuévalo antes y reemplaza el archivo (`docker compose restart bot`).
@@ -130,7 +130,7 @@ El token vence (máximo 365 días): renuévalo antes y reemplaza el archivo (`do
 |---|---|
 | Estado y logs | `docker compose ps`, `docker compose logs -f bot gateway` |
 | Auditoría | `data/bot/audit.jsonl`, `data/gateway/audit.jsonl` |
-| Actualizar desde tu equipo | `scripts/deploy.sh yisus@147.182.254.199` (`--dry-run` muestra los pasos; usa el HEAD, exige árbol limpio) |
+| Actualizar desde tu equipo | `scripts/deploy.sh yisus@57.129.193.26 workspace/dbsync-bot` (`--dry-run` muestra los pasos; usa el HEAD, exige árbol limpio) |
 | Volver atrás | `docker tag dbsync-bot-gateway:previous dbsync-bot-gateway:local; docker tag dbsync-bot-bot:previous dbsync-bot-bot:local; docker compose stop gateway; cp data/gateway/gateway.db.bak data/gateway/gateway.db; rm -f data/gateway/gateway.db-wal data/gateway/gateway.db-shm; docker compose up -d --no-build` (los enlaces creados después del respaldo se pierden) |
 | Detener | `docker compose down` (los dumps de `data/dumps` se conservan hasta que la limpieza los borre) |
 

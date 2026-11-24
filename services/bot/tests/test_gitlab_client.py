@@ -37,7 +37,8 @@ class SpawnTests(unittest.IsolatedAsyncioTestCase):
             args = os.path.join(tmp, "args")
             c = make(FAKE_ARGS_FILE=args)
             projects = await c.catalog()
-            self.assertEqual([p["name"] for p in projects], ["alpha-app", "<b>evil&proj</b>", "solo-codigo"])
+            self.assertEqual([p["name"] for p in projects], ["alpha-app", "<b>evil&proj</b>", "solo-codigo", "multi-app"])
+            self.assertEqual(sorted(projects[3]["dbs"]), ["develop", "production"])
             self.assertEqual(projects[0]["db"], {"server": "alpha", "container": "mysql8", "db": "appdb"})
             res = await c.branches("alpha-app")
             names = [r["name"] for r in res["refs"]]
@@ -149,6 +150,18 @@ class ParseTests(unittest.TestCase):
             with self.assertRaises(RunnerError) as cm:
                 parse(self.c, ARCHIVE, command, code)
             self.assertEqual(cm.exception.code, "E_BAD_OUTPUT")
+
+    def test_catalog_dbs_validation(self):
+        base = {"schema_version": 1, "ok": True, "command": "catalog"}
+        t = {"server": "s", "container": "c", "db": "d"}
+        proj = {"name": "a", "path": "g/a", "has_db": True, "db": t}
+        parse(self.c, {**base, "projects": [{**proj, "dbs": {"develop": t, "production": t}}]}, "catalog")
+        for bad in ({"develop": t}, {}, [], {"Prod": t, "develop": t}, {"develop": t, "production": "x"},
+                    {"develop": t, "production": {"server": "s"}}):
+            with self.assertRaises(RunnerError, msg=str(bad)):
+                parse(self.c, {**base, "projects": [{**proj, "dbs": bad}]}, "catalog")
+        with self.assertRaises(RunnerError):
+            parse(self.c, {**base, "projects": [{"name": "a", "path": "g/a", "has_db": False, "dbs": {"develop": t, "production": t}}]}, "catalog")
 
     def test_catalog_requires_db_when_has_db(self):
         base = {"schema_version": 1, "ok": True, "command": "catalog"}

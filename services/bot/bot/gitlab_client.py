@@ -6,7 +6,7 @@
 import re
 import sys
 
-from .runner_client import JOB_ID_RE, SHA_RE, RunnerClient, RunnerError, _is_int
+from .runner_client import ENV_RE, JOB_ID_RE, SHA_RE, RunnerClient, RunnerError, _is_int
 
 GITLAB_CODES = (
     "E_USAGE", "E_CONFIG", "E_INVALID_NAME", "E_NOT_ALLOWED", "E_AUTH", "E_FORBIDDEN", "E_NOT_FOUND",
@@ -51,6 +51,15 @@ def _validate_catalog(result):
                 raise _bad("db")
             for f in ("server", "container", "db"):
                 _str(db, f)
+        dbs = p.get("dbs")
+        if dbs is not None:
+            if not p["has_db"] or not isinstance(dbs, dict) or len(dbs) < 2:
+                raise _bad("dbs")
+            for env, target in dbs.items():
+                if not isinstance(env, str) or not ENV_RE.match(env) or not isinstance(target, dict):
+                    raise _bad("dbs")
+                for f in ("server", "container", "db"):
+                    _str(target, f)
 
 
 def _validate_refs(result):

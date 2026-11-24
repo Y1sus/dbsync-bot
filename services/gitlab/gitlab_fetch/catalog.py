@@ -1,5 +1,6 @@
 # =============================================================================
 # services/gitlab/gitlab_fetch/catalog.py — Catálogo cerrado de proyectos (GITLAB_PROJECTS_FILE): carga y validación
+# Cada proyecto declara 'db' (un destino, entorno develop) o 'dbs' ({entorno: destino}).
 # Autor: Jesús Montalvo <jmontalvo_m@outlook.com>
 # =============================================================================
 
@@ -11,6 +12,8 @@ from .errors import FetchError
 NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}")
 PATH_RE = re.compile(r"[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+")
 SERVER_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+ENV_RE = re.compile(r"[a-z][a-z0-9-]{0,31}")
+DEFAULT_ENV = "develop"
 DB_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 
 
@@ -26,6 +29,21 @@ def _check_db(name, db):
         if not isinstance(val, str) or not rx.fullmatch(val):
             _bad(f"'db.{key}' de {name!r} inválido")
     return {k: db[k] for k in ("server", "container", "db")}
+
+
+def _check_dbs(name, dbs):
+    if not isinstance(dbs, dict) or not dbs:
+        _bad(f"'dbs' de {name!r} debe ser un objeto con al menos un entorno")
+    out = {}
+    for env, db in dbs.items():
+        if not isinstance(env, str) or not ENV_RE.fullmatch(env):
+            _bad(f"entorno inválido en 'dbs' de {name!r}")
+        out[env] = _check_db(name, db)
+    return out
+
+
+def default_env(dbs):
+    return DEFAULT_ENV if DEFAULT_ENV in dbs else next(iter(dbs))
 
 
 def load(path):
@@ -52,8 +70,16 @@ def load(path):
             _bad(f"nombre duplicado {name!r}")
         seen.add(name)
         entry = {"name": name, "path": gpath}
-        if item.get("db") is not None:
-            entry["db"] = _check_db(name, item["db"])
+        if item.get("db") is not None and item.get("dbs") is not None:
+            _bad(f"{name!r} define 'db' y 'dbs' a la vez")
+        dbs = None
+        if item.get("dbs") is not None:
+            dbs = _check_dbs(name, item["dbs"])
+        elif item.get("db") is not None:
+            dbs = {DEFAULT_ENV: _check_db(name, item["db"])}
+        if dbs:
+            entry["dbs"] = dbs
+            entry["db"] = dbs[default_env(dbs)]
         out.append(entry)
     return out
 
@@ -71,5 +97,7 @@ def public_view(projects):
         row = {"name": p["name"], "path": p["path"], "has_db": "db" in p}
         if "db" in p:
             row["db"] = dict(p["db"])
+        if len(p.get("dbs", {})) > 1:
+            row["dbs"] = {env: dict(db) for env, db in p["dbs"].items()}
         out.append(row)
     return out

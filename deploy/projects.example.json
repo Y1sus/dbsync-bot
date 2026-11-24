@@ -3,10 +3,17 @@
     {
       "name": "maruichimex",
       "path": "erps6914234/maruichimex",
-      "db": {
-        "server": "devimed",
-        "container": "mysql8",
-        "db": "maruichimex_develop"
+      "dbs": {
+        "develop": {
+          "server": "devimed",
+          "container": "mysql8",
+          "db": "maruichimex_develop"
+        },
+        "production": {
+          "server": "quesosprod",
+          "container": "mysql8",
+          "db": "maruichimex_production"
+        }
       }
     },
     {

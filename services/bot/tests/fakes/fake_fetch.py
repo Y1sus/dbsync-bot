@@ -20,10 +20,14 @@ import time
 DEFAULT = "main"
 DB = {"server": "alpha", "container": "mysql8", "db": "appdb"}
 HOSTILE_DB = {"server": "alpha", "container": "mysql8", "db": "<b>evil&db</b>"}
+PROD_DB = {"server": "gamma", "container": "mysql8", "db": "multi_production"}
+MULTI_DB = {"server": "alpha", "container": "mysql8", "db": "multi_develop"}
 PROJECTS = [
     {"name": "alpha-app", "path": "grp/alpha-app", "has_db": True, "db": DB},
     {"name": "<b>evil&proj</b>", "path": "grp/evil", "has_db": True, "db": HOSTILE_DB},
     {"name": "solo-codigo", "path": "grp/solo", "has_db": False},
+    {"name": "multi-app", "path": "grp/multi", "has_db": True, "db": MULTI_DB,
+     "dbs": {"develop": MULTI_DB, "production": PROD_DB}},
 ]
 BRANCHES = [f"feat/b{i:02d}" for i in range(19)] + [DEFAULT, "<i>mala</i>&rama"]
 TAGS = ["v1.0.0", "v1.1.0"]

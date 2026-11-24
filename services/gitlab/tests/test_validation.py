@@ -82,6 +82,29 @@ class CatalogTests(unittest.TestCase):
         self.assertFalse(view[1]["has_db"])
         self.assertNotIn("db", view[1])
 
+    def test_dbs_por_entorno(self):
+        d, pr = {"server": "s", "container": "c", "db": "d_dev"}, {"server": "p", "container": "c", "db": "d_prod"}
+        projects = self.load({"projects": [
+            {"name": "a", "path": "g/a", "dbs": {"production": pr, "develop": d}},
+            {"name": "b", "path": "g/b", "dbs": {"production": pr}},
+            {"name": "c", "path": "g/c", "db": d}]})
+        view = catalog.public_view(projects)
+        self.assertEqual(view[0]["db"], d)
+        self.assertEqual(view[0]["dbs"], {"production": pr, "develop": d})
+        self.assertEqual(view[1]["db"], pr)
+        self.assertNotIn("dbs", view[1])
+        self.assertTrue(view[1]["has_db"])
+        self.assertEqual(view[2]["db"], d)
+        self.assertNotIn("dbs", view[2])
+
+    def test_dbs_invalidos(self):
+        ok = {"server": "s", "container": "c", "db": "d"}
+        for extra in ({"db": ok, "dbs": {"develop": ok}}, {"dbs": {}}, {"dbs": []}, {"dbs": {"Prod": ok}},
+                      {"dbs": {"prod;x": ok}}, {"dbs": {"develop": "x"}}, {"dbs": {"develop": {"server": "s"}}},
+                      {"dbs": {"develop": ok, "production": {"server": "s", "container": "c", "db": "d;x"}}}):
+            with self.subTest(extra=extra):
+                self.assertConfigError({"projects": [{"name": "a", "path": "g/a", **extra}]})
+
     def test_ejemplo_del_repositorio(self):
         example = os.path.join(os.path.dirname(__file__), "..", "..", "..", "deploy", "projects.example.json")
         if os.path.exists(example):

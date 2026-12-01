@@ -77,6 +77,11 @@ docker compose restart bot
 
 El bot pregunta develop/producción solo si hay servidores de ambos entornos en `DBSYNC_SERVERS_DIR`.
 
+Para exponer un solo contenedor de un servidor, define únicamente su `DB_PASSWORD__<contenedor>` y no
+`DB_PASSWORD`: los demás se listan sin credenciales y no se pueden descargar. Así está `dermaprod`
+(producción de opli, `deploy@128.199.13.122`, solo `mysql-general`). Todas las bases visibles para el
+usuario de BD de ese contenedor quedan disponibles en `/dump`.
+
 ## 3. nginx y TLS **(sudo)**
 
 Primero las zonas de límites y el formato de log sin token (contexto `http`), luego el vhost:

@@ -28,10 +28,17 @@
     {
       "name": "opli",
       "path": "erps6914234/opli",
-      "db": {
-        "server": "devlion",
-        "container": "mysql-general",
-        "db": "opli_develop"
+      "dbs": {
+        "develop": {
+          "server": "devlion",
+          "container": "mysql-general",
+          "db": "opli_develop"
+        },
+        "production": {
+          "server": "dermaprod",
+          "container": "mysql-general",
+          "db": "opli_production"
+        }
       }
     },
     {
